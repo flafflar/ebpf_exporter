@@ -2,6 +2,7 @@ package exporter
 
 import (
 	"log"
+	"strings"
 
 	"github.com/aquasecurity/libbpfgo"
 	"github.com/cloudflare/ebpf_exporter/v2/config"
@@ -22,7 +23,17 @@ func attachModule(span trace.Span, module *libbpfgo.Module, cfg config.Config) m
 
 		span.AddEvent("prog_attach", trace.WithAttributes(attribute.String("SEC", prog.SectionName())))
 
-		link, err := prog.AttachGeneric()
+		var link *libbpfgo.BPFLink
+		var err error
+
+		sectionParts := strings.Split(prog.SectionName(), "/")
+
+		if sectionParts[0] == "cgroup" || sectionParts[0] == "cgroup_skb" {
+			link, err = prog.AttachCgroup("/sys/fs/cgroup")
+		} else {
+			link, err = prog.AttachGeneric()
+		}
+
 		if err != nil {
 			log.Printf("Failed to attach program %q for config %q: %v", prog.Name(), cfg.Name, err)
 			span.RecordError(err)
